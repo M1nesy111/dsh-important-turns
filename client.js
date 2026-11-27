@@ -1,11 +1,11 @@
 /**
- * Browser half of dsh-turn-stars.
+ * Browser half of dsh-important-turns.
  *
  * A turn is the unit. Four entry points, one store:
  * - a star under every finalized reply (assistant action row);
  * - a right-click on that turn's tick on the right-edge turn rail;
  * - a review panel in the right Sidebar (list, note, colour, jump, copy);
- * - Settings → Turn stars for how a starred tick looks.
+ * - Settings → Important turns for how a starred tick looks.
  *
  * Starred turns are marked on the host's own turn rail through a stylesheet
  * scoped to this Session, so the virtual list, its hit areas, its handlers and
@@ -14,7 +14,7 @@
  * whole device.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-turn-stars',
+  id: 'dsh-important-turns',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -22,17 +22,20 @@ window.__ModuleLoader__.load({
     // ------------------------------------------------------------ constants ---
 
     /** Copy namespace of the plugin's own visible text. */
-    const NS = 'turnStars'
+    const NS = 'importantTurns'
     /** Right-column tab kind. */
-    const KIND = 'turn-stars'
+    const KIND = 'important-turns'
     /** Stable id of the tab type and of the tab's body slot. */
-    const TAB_ID = 'dsh-turn-stars'
+    const TAB_ID = 'dsh-important-turns'
     /** One localStorage key per Session, holding that Session's stars. */
-    const STORAGE_PREFIX = 'dsh-turn-stars:v1:'
+    const STORAGE_PREFIX = 'dsh-important-turns:v1:'
     /** Appearance preferences: one record for this device, not per Session. */
-    const PREFS_KEY = 'dsh-turn-stars:prefs:v1'
+    const PREFS_KEY = 'dsh-important-turns:prefs:v1'
+    /** The keys the plugin wrote before it was renamed; read once, copied forward. */
+    const LEGACY_STORAGE_PREFIX = 'dsh-turn-stars:v1:'
+    const LEGACY_PREFS_KEY = 'dsh-turn-stars:prefs:v1'
     /** In-window change signal for the preferences. */
-    const PREFS_EVENT = 'turn-stars:prefs'
+    const PREFS_EVENT = 'important-turns:prefs'
     /** Most stars one Session keeps; the oldest is dropped past it. */
     const LIMIT = 200
 
@@ -66,16 +69,16 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------- copy ---
 
     const DICT_EN = {
-      'tab.title': 'Turn stars',
-      'tab.guide.title': 'Turn stars',
+      'tab.title': 'Important turns',
+      'tab.guide.title': 'Important turns',
       'tab.guide.description': 'Star a finished reply or right-click its tick on the turn rail, then colour it, note why it matters, and jump back to it here.',
       'action.mark': 'Star this turn',
       'action.unmark': 'Remove the star',
       'action.unavailable': 'This reply carries no turn to star',
       'action.label': 'Turn star',
-      'header.open': 'Open turn stars',
-      'header.openCount': 'Open turn stars ({count})',
-      'panel.title': 'Turn stars',
+      'header.open': 'Show important turns',
+      'header.openCount': 'Show important turns ({count})',
+      'panel.title': 'Important turns',
       'panel.count': '{count} starred',
       'panel.empty.lead': 'No starred turns yet.',
       'panel.empty.how': 'Star a finished reply with the ☆ on its action row, or right-click a tick on the right-edge turn rail. A starred turn keeps a longer, coloured tick so you can find it again.',
@@ -97,7 +100,7 @@ window.__ModuleLoader__.load({
       'note.colorChanged': 'Marker colour updated.',
       'note.storageFailed': 'Could not save: browser storage refused the write.',
       'note.jumpMissing': 'That turn is not on the rail right now, so it cannot be jumped to.',
-      'rail.heading': 'Turn stars',
+      'rail.heading': 'Important turns',
       'rail.intro': 'How a starred turn looks on the right-edge turn rail. These preferences apply to every conversation on this device.',
       'rail.uniformColor': 'Use one colour',
       'rail.uniformColorHint': 'Otherwise every turn keeps the colour it was starred with.',
@@ -114,16 +117,16 @@ window.__ModuleLoader__.load({
     }
 
     const DICT_ZH = {
-      'tab.title': '轮次标记',
-      'tab.guide.title': '轮次标记',
+      'tab.title': '重要轮次',
+      'tab.guide.title': '重要轮次',
       'tab.guide.description': '在助手回复下点星标，或在右侧轮次导航条上右键某一轮；可配色、写备注，并在这里一键跳回。',
       'action.mark': '标记这一轮',
       'action.unmark': '取消标记',
       'action.unavailable': '这条回复没有可标记的轮次',
-      'action.label': '轮次标记',
-      'header.open': '打开轮次标记',
-      'header.openCount': '打开轮次标记（{count}）',
-      'panel.title': '轮次标记',
+      'action.label': '重要轮次',
+      'header.open': '查看重要轮次',
+      'header.openCount': '查看重要轮次（{count}）',
+      'panel.title': '重要轮次',
       'panel.count': '已标记 {count} 轮',
       'panel.empty.lead': '还没有标记任何轮次。',
       'panel.empty.how': '在一条已结束的助手回复下点操作行里的 ☆，或在右侧边缘的轮次导航条上右键某一轮。被标记的那一轮会留下更长、带颜色的横线，方便之后一眼找回。',
@@ -145,7 +148,7 @@ window.__ModuleLoader__.load({
       'note.colorChanged': '标记颜色已更新。',
       'note.storageFailed': '保存失败：浏览器存储拒绝了这次写入。',
       'note.jumpMissing': '这一轮暂时不在右侧导航条上，无法跳转。',
-      'rail.heading': '轮次标记',
+      'rail.heading': '重要轮次',
       'rail.intro': '被标记的轮次在右侧轮次导航条上长什么样。这些设置对本机所有对话生效。',
       'rail.uniformColor': '统一颜色',
       'rail.uniformColorHint': '关闭时，每一轮保留标记时选的颜色。',
@@ -258,21 +261,35 @@ window.__ModuleLoader__.load({
       const keyOf = (sessionId) => STORAGE_PREFIX + String(sessionId)
 
       /** The rows exactly as stored, validated field by field. */
+      function parseRows(raw) {
+        if (!raw) return []
+        const parsed = JSON.parse(raw)
+        if (!Array.isArray(parsed)) return []
+        return parsed.filter(isMark).map((row) => ({
+          id: row.id,
+          turn: row.turn,
+          messageId: typeof row.messageId === 'string' ? row.messageId : null,
+          title: typeof row.title === 'string' ? row.title : '',
+          note: typeof row.note === 'string' ? row.note : '',
+          color: typeof row.color === 'string' ? row.color : '',
+          at: Number.isFinite(row.at) ? row.at : 0,
+        }))
+      }
+
+      /** The rows of one Session, taking stars written before the rename once. */
       function readStored(sessionId) {
         try {
           const raw = window.localStorage.getItem(keyOf(sessionId))
-          if (!raw) return []
-          const parsed = JSON.parse(raw)
-          if (!Array.isArray(parsed)) return []
-          return parsed.filter(isMark).map((row) => ({
-            id: row.id,
-            turn: row.turn,
-            messageId: typeof row.messageId === 'string' ? row.messageId : null,
-            title: typeof row.title === 'string' ? row.title : '',
-            note: typeof row.note === 'string' ? row.note : '',
-            color: typeof row.color === 'string' ? row.color : '',
-            at: Number.isFinite(row.at) ? row.at : 0,
-          }))
+          if (raw) return parseRows(raw)
+          // Stars written under the old package name: read them once and copy
+          // them forward, so a rename never looks like data loss.
+          const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_PREFIX + String(sessionId))
+          if (!legacyRaw) return []
+          const rows = parseRows(legacyRaw)
+          if (rows.length > 0) {
+            try { window.localStorage.setItem(keyOf(sessionId), JSON.stringify(rows)) } catch (error) { /* read-only storage */ }
+          }
+          return rows
         } catch (error) {
           return []
         }
@@ -388,7 +405,13 @@ window.__ModuleLoader__.load({
 
     /** Appearance preferences: one record for this device. */
     function prefsRaw() {
-      try { return window.localStorage.getItem(PREFS_KEY) || '' } catch (error) { return '' }
+      try {
+        const raw = window.localStorage.getItem(PREFS_KEY)
+        if (raw) return raw
+        return window.localStorage.getItem(LEGACY_PREFS_KEY) || ''
+      } catch (error) {
+        return ''
+      }
     }
 
     /** One preference record with every field of a known type, clamped. */
@@ -420,7 +443,9 @@ window.__ModuleLoader__.load({
 
     /** Subscribe to preference changes here and, through `storage`, elsewhere. */
     function subscribePrefs(fn) {
-      const crossWindow = (event) => { if (event.key === PREFS_KEY || event.key === null) fn() }
+      const crossWindow = (event) => {
+        if (event.key === null || event.key === PREFS_KEY || event.key === LEGACY_PREFS_KEY) fn()
+      }
       window.addEventListener(PREFS_EVENT, fn)
       window.addEventListener('storage', crossWindow)
       return () => {
@@ -759,7 +784,7 @@ window.__ModuleLoader__.load({
         return () => { clearTimeout(timer) }
       }, [failureSource])
       return h(React.Fragment, null,
-        rules ? h('style', { 'data-plugin': 'dsh-turn-stars' }, rules) : null,
+        rules ? h('style', { 'data-plugin': 'dsh-important-turns' }, rules) : null,
         h('span', { className: 'ts-sr', role: 'status', 'aria-live': 'polite' }, failure),
         h('button', {
           type: 'button',
@@ -966,7 +991,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Settings → Turn stars: the marker's colour and length, and the gesture. */
+    /** Settings → Important turns: the marker's colour and length, and the gesture. */
     function RailSettings(props) {
       const t = props.t
       const prefs = usePrefs()
@@ -1109,7 +1134,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      name: 'dsh-turn-stars',
+      name: 'dsh-important-turns',
       inject: ['slots'],
       apply(ctx) {
         // Copy: the locale service is resolved at call time, so a profile
@@ -1129,7 +1154,7 @@ window.__ModuleLoader__.load({
             const register = () => {
               try { return locale.register(NS, { en: DICT_EN, zh: DICT_ZH }) } catch (error) { return () => {} }
             }
-            if (typeof ctx.effect === 'function') ctx.effect(register, 'turn-stars: dictionaries')
+            if (typeof ctx.effect === 'function') ctx.effect(register, 'important-turns: dictionaries')
             else register()
             const bound = locale.bind(NS)
             translate = (key) => {
@@ -1142,7 +1167,7 @@ window.__ModuleLoader__.load({
             try { chatTranslate = locale.bind('chat') } catch (error) { chatTranslate = () => '' }
           }
         } catch (error) {
-          console.warn('[turn-stars] Locale unavailable; using built-in copy.', error instanceof Error ? error.message : 'unknown error')
+          console.warn('[important-turns] Locale unavailable; using built-in copy.', error instanceof Error ? error.message : 'unknown error')
         }
         const t = (key, params) => fill(translate(key), params)
 
@@ -1158,11 +1183,11 @@ window.__ModuleLoader__.load({
         if (typeof ctx.effect === 'function') {
           ctx.effect(() => {
             const tag = document.createElement('style')
-            tag.dataset.plugin = 'dsh-turn-stars'
+            tag.dataset.plugin = 'dsh-important-turns'
             tag.textContent = CSS
             document.head.append(tag)
             return () => tag.remove()
-          }, 'turn-stars: stylesheet')
+          }, 'important-turns: stylesheet')
         }
 
         // Right-click on a rail tick: star or unstar that turn. The gesture is
@@ -1194,7 +1219,7 @@ window.__ModuleLoader__.load({
             }
             document.addEventListener('contextmenu', onContextMenu, true)
             return () => document.removeEventListener('contextmenu', onContextMenu, true)
-          }, 'turn-stars: rail gesture')
+          }, 'important-turns: rail gesture')
         }
 
         // The app's other windows write the same keys; follow them.
@@ -1206,13 +1231,13 @@ window.__ModuleLoader__.load({
             }
             window.addEventListener('storage', onStorage)
             return () => window.removeEventListener('storage', onStorage)
-          }, 'turn-stars: cross-window stars')
+          }, 'important-turns: cross-window stars')
         }
 
-        // Settings → Turn stars.
+        // Settings → Important turns.
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
-          id: 'turn-stars-settings',
+          id: 'important-turns-settings',
           order: 64,
           label: () => t('rail.heading'),
           inject: () => ({ t }),
@@ -1235,7 +1260,7 @@ window.__ModuleLoader__.load({
             keepMounted: true,
             title: () => t('tab.title'),
             guide: [{
-              id: 'turn-stars',
+              id: 'important-turns',
               order: 32,
               title: () => t('tab.guide.title'),
               description: () => t('tab.guide.description'),
@@ -1247,7 +1272,7 @@ window.__ModuleLoader__.load({
         // The star under every finalized reply.
         ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
           name: 'conversation.chat.assistant-actions',
-          id: 'turn-stars-action',
+          id: 'important-turns-action',
           order: 32,
           label: () => t('action.label'),
           inject: (sessionId) => ({ t, sessionId }),
@@ -1256,7 +1281,7 @@ window.__ModuleLoader__.load({
         // The Session header entry: keeps the rail rules alive, opens the panel.
         ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
           name: 'conversation.session.header.utilities',
-          id: 'turn-stars-header',
+          id: 'important-turns-header',
           order: 26,
           label: () => t('header.open'),
           inject: (sessionId) => ({

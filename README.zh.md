@@ -1,4 +1,4 @@
-# 轮次标记（Turn stars）
+# 重要轮次（Important turns）
 
 [English](README.md) | 中文
 
@@ -8,7 +8,7 @@
 
 - **标记回复。** 每条已结束的助手回复的操作行上有一个 ☆：点它标记这一轮，再点 ★ 取消。
 - **右键导轨。** 在对话右侧轮次导航条上右键某一格，标记或取消这一轮——当那一轮的回复早就滚出屏幕时，这是最快的方式。
-- **查看清单。** 右栏 →「轮次标记」（或会话标题栏上的星标）列出本对话所有标记轮次，带颜色、备注、回复开头与时间。每行有 **跳转**、**备注**、**删除**，还有一个循环换色的色点。
+- **查看清单。** 右栏 →「重要轮次」（或会话标题栏上的星标）列出本对话所有标记轮次，带颜色、备注、回复开头与时间。每行有 **跳转**、**备注**、**删除**，还有一个循环换色的色点。
 - **在导轨上看得见。** 被标记轮次的横线会从宿主默认的 20×2 px 变成更长、更粗的彩色标记；颜色用该标记自己的，除非你在设置里指定了统一颜色。
 
 ## 安装
@@ -16,14 +16,14 @@
 已在 DeepSeek Harness **0.2.2-rc.5**（桌面端、Web）验证。
 
 ```sh
-dsh plugin --profile desktop add github:M1nesy111/dsh-turn-stars
+dsh plugin --profile desktop add github:M1nesy111/dsh-important-turns
 # 或使用 Release 附件
-dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-turn-stars/releases/latest/download/dsh-turn-stars-0.1.0.tgz
+dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-important-turns/releases/latest/download/dsh-important-turns-0.2.0.tgz
 ```
 
 在 DSH 桌面端，这两个地址也可以粘到 **设置 → 插件 → 添加插件**。包内没有依赖、没有构建步骤：`client.js` 就是成品浏览器 bundle，安装过程不会执行任何脚本，也不需要额外的重启（插件管理器提示的那次除外）。
 
-## 设置 → 轮次标记
+## 设置 → 重要轮次
 
 - **统一颜色**：所有标记轮次共用一个颜色（关闭时各用各的）。
 - **统一长度**：所有标记共用一个长度，22–28 px（关闭时在这个区间内变化）。
@@ -33,7 +33,9 @@ dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-turn-stars/rel
 
 ## 存储与限制
 
-标记存在浏览器 `localStorage` 里，按对话分隔（键为 `dsh-turn-stars:v1:<会话 id>`）；外观偏好只存一份（`dsh-turn-stars:prefs:v1`），对本机所有对话、所有窗口生效。清除站点数据会清掉标记。单个对话最多保留 200 条。
+标记存在浏览器 `localStorage` 里，按对话分隔（键为 `dsh-important-turns:v1:<会话 id>`）；外观偏好只存一份（`dsh-important-turns:prefs:v1`），对本机所有对话、所有窗口生效。清除站点数据会清掉标记。单个对话最多保留 200 条。
+
+插件在 0.2.0 之前叫 `dsh-turn-stars`：旧键下的标记会被读取一次并复制到当前键，升级不会丢标记。
 
 插件不发起网络请求、不调用模型、不读取文件；不写会话日志、不改 profile、不碰其它插件的数据。关掉插件后，星标按钮、面板、导轨着色和设置项都会消失，已存的标记保留到对应键被清除为止。
 

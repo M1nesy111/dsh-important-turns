@@ -1,4 +1,4 @@
-# Turn stars
+# Important turns
 
 English | [中文](README.zh.md)
 
@@ -8,7 +8,7 @@ A **turn** is one user question and the answer it produced. Four entry points wo
 
 - **Star a reply.** Every finished assistant reply carries a ☆ on its action row: click it to star that turn, click the ★ again to unstar it.
 - **Right-click the rail.** On the conversation's right-edge turn rail, right-click one tick to star or unstar that turn — the fastest way to mark a turn whose reply is long gone from the screen.
-- **Review the list.** Right column → **Turn stars** (or the star in the Session header) lists every starred turn of this conversation with its colour, note, reply opener and time. Each row has **Jump**, **Note**, **Remove** and a colour dot that cycles through the palette.
+- **Review the list.** Right column → **Important turns** (or the star in the Session header) lists every starred turn of this conversation with its colour, note, reply opener and time. Each row has **Jump**, **Note**, **Remove** and a colour dot that cycles through the palette.
 - **See it on the rail.** A starred turn's tick grows from the host's 20×2 px to a longer, thicker, coloured mark, and the colour is the star's own unless you set one colour for all of them.
 
 ## Install
@@ -16,14 +16,14 @@ A **turn** is one user question and the answer it produced. Four entry points wo
 Verified on DeepSeek Harness **0.2.2-rc.5** (Desktop, Web).
 
 ```sh
-dsh plugin --profile desktop add github:M1nesy111/dsh-turn-stars
+dsh plugin --profile desktop add github:M1nesy111/dsh-important-turns
 # or a release tarball
-dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-turn-stars/releases/latest/download/dsh-turn-stars-0.1.0.tgz
+dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-important-turns/releases/latest/download/dsh-important-turns-0.2.0.tgz
 ```
 
 In DSH Desktop the same two addresses work in **Settings → Plugins → Add plugin**. The package ships no dependencies and no build step: `client.js` is the finished browser bundle, so an install never runs a script and needs no restart beyond the one the plugin manager reports.
 
-## Settings → Turn stars
+## Settings → Important turns
 
 - **Use one colour**: one marker colour for every starred turn (otherwise each keeps its own).
 - **Use one length**: one marker length, 22–28 px (otherwise starred ticks vary in that range).
@@ -33,7 +33,9 @@ A preview shows both tick styles beside the controls.
 
 ## Storage and limits
 
-Stars live in browser `localStorage`, one key per conversation (`dsh-turn-stars:v1:<sessionId>`); the appearance preferences are one record for the whole device (`dsh-turn-stars:prefs:v1`), so a change applies to every conversation and every window of this app. Clearing site data removes stars. One conversation keeps at most 200 stars.
+Stars live in browser `localStorage`, one key per conversation (`dsh-important-turns:v1:<sessionId>`); the appearance preferences are one record for the whole device (`dsh-important-turns:prefs:v1`), so a change applies to every conversation and every window of this app. Clearing site data removes stars. One conversation keeps at most 200 stars.
+
+The plugin was called `dsh-turn-stars` before 0.2.0: stars written under those older keys are read once and copied to the current keys, so an upgrade does not lose them.
 
 The plugin makes no network request, calls no model, and reads no file. It never writes the Session log, the profile, or another plugin's data. Turning it off removes the star buttons, the panel, the rail colouring and the settings section; the stored stars remain until the same keys are cleared.
 

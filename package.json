@@ -1,6 +1,6 @@
 {
-  "name": "dsh-turn-stars",
-  "version": "0.1.0",
+  "name": "dsh-important-turns",
+  "version": "0.2.0",
   "description": "Star the turns that matter: a star under every finished reply, right-click on the turn rail, colour and note per turn, a review panel with jump, and a longer coloured rail tick.",
   "type": "module",
   "license": "MIT",
@@ -47,10 +47,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/M1nesy111/dsh-turn-stars.git"
+    "url": "git+https://github.com/M1nesy111/dsh-important-turns.git"
   },
-  "homepage": "https://github.com/M1nesy111/dsh-turn-stars",
+  "homepage": "https://github.com/M1nesy111/dsh-important-turns",
   "bugs": {
-    "url": "https://github.com/M1nesy111/dsh-turn-stars/issues"
+    "url": "https://github.com/M1nesy111/dsh-important-turns/issues"
   }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-11-27
+
+Renamed from `dsh-turn-stars` to `dsh-important-turns`, so the package name says what the plugin is for: marking the important turns of a DSH conversation.
+
+- Stars, preferences and the right-column tab survive the rename: rows written under the old `dsh-turn-stars:v1:<id>` keys are read once and copied to `dsh-important-turns:v1:<id>`, and the old preference key is honoured until you change a setting.
+- The visible name is now **Important turns** / **重要轮次**.
+- No behaviour change otherwise.
+
 ## 0.1.0 — 2026-11-27
 
 First release.

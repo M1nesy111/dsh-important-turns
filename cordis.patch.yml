@@ -1,7 +1,7 @@
-# Bundle patch for dsh-turn-stars.
+# Bundle patch for dsh-important-turns.
 #
 # One row mounts the plugin. Its Host half is empty: every registration lives in
 # the browser half, declared by `dsh.client` in package.json.
 - insert:
-    - id: dsh-turn-stars
-      name: dsh-turn-stars
+    - id: dsh-important-turns
+      name: dsh-important-turns
