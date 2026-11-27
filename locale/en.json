@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Turn stars",
+    "description": "Star the turns that matter: a ☆ on every finished reply's action row and a right-click on the right-edge turn rail both star a turn; each star takes a colour and a note, a right-column Turn stars panel lists them with jump and copy, and a starred turn keeps a longer coloured tick on the turn rail. Settings → Turn stars sets the marker colour and length."
+  }
+}

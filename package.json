@@ -1,0 +1,56 @@
+{
+  "name": "dsh-turn-stars",
+  "version": "0.1.0",
+  "description": "Star the turns that matter: a star under every finished reply, right-click on the turn rail, colour and note per turn, a review panel with jump, and a longer coloured rail tick.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "turn",
+    "bookmark",
+    "star",
+    "conversation",
+    "navigation"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/M1nesy111/dsh-turn-stars.git"
+  },
+  "homepage": "https://github.com/M1nesy111/dsh-turn-stars",
+  "bugs": {
+    "url": "https://github.com/M1nesy111/dsh-turn-stars/issues"
+  }
+}
