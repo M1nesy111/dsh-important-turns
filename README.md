@@ -1,5 +1,7 @@
 # Turn stars
 
+English | [中文](README.zh.md)
+
 Star the turns that matter in a DeepSeek Harness conversation, then find them again.
 
 A **turn** is one user question and the answer it produced. Four entry points work on that same unit:
