@@ -101,6 +101,7 @@ window.__ModuleLoader__.load({
       'panel.clear': 'Clear all',
       'panel.confirmClear': 'Click again to clear',
       'panel.copyHeading': 'Starred turns',
+      'panel.railStatus': 'On the rail {hit}/{total} · {rules} rules',
       'note.copied': 'Copied to the clipboard.',
       'note.copyFailed': 'The browser refused the clipboard.',
       'note.colorChanged': 'Marker colour updated.',
@@ -151,6 +152,7 @@ window.__ModuleLoader__.load({
       'panel.clear': '清空',
       'panel.confirmClear': '再点一次清空',
       'panel.copyHeading': '已标记的轮次',
+      'panel.railStatus': '导轨标记 {hit}/{total} · 规则 {rules}',
       'note.copied': '已复制到剪贴板。',
       'note.copyFailed': '浏览器拒绝了剪贴板操作。',
       'note.colorChanged': '标记颜色已更新。',
@@ -631,8 +633,13 @@ window.__ModuleLoader__.load({
      * the rules never depend on this plugin's copy of the chat dictionary.
      */
     function railLabelTemplates(scope) {
-      let marks
-      try { marks = document.querySelectorAll(scope + ' button[data-index][aria-label]') } catch (error) { return [] }
+      let marks = []
+      try { marks = document.querySelectorAll(scope + ' button[data-index][aria-label]') } catch (error) { marks = [] }
+      // The rail may be mounted outside the Session container: learn the
+      // spellings from any rail on screen before giving up.
+      if (marks.length === 0) {
+        try { marks = document.querySelectorAll('nav button[data-index][aria-label]') } catch (error) { marks = [] }
+      }
       const seen = new Map()
       for (const mark of marks) {
         const label = mark.getAttribute('aria-label') || ''
@@ -646,21 +653,24 @@ window.__ModuleLoader__.load({
 
     /**
      * The selectors that point at one turn's mark: the spellings learned from
-     * the painted rail plus the chat dictionary's own two labels.
+     * the painted rail plus the chat dictionary's own two labels. Every spelling
+     * is emitted twice — scoped to the Session's container and unscoped — so a
+     * host that renders the rail outside that container still matches.
      */
     function railTargets(scope, templates, turn, chatT) {
       const out = []
       const add = (selector) => { if (!out.includes(selector)) out.push(selector) }
-      for (const [prefix, suffix] of templates) {
-        add(scope + ' button[data-index][aria-label=' + cssAttr(prefix + turn + suffix) + ']')
+      const spell = (label) => {
+        const attribute = ' button[data-index][aria-label=' + cssAttr(label) + ']'
+        add(scope + attribute)
+        add('nav' + attribute)
       }
+      for (const [prefix, suffix] of templates) spell(prefix + turn + suffix)
       if (typeof chatT === 'function') {
         for (const key of ['chat.turnNavigation.jump', 'chat.turnNavigation.jumpLoad']) {
           let label = ''
           try { label = chatT(key, { turn }) } catch (error) { label = '' }
-          if (typeof label === 'string' && label !== '' && label.indexOf('chat.') !== 0) {
-            add(scope + ' button[data-index][aria-label=' + cssAttr(label) + ']')
-          }
+          if (typeof label === 'string' && label !== '' && label.indexOf('chat.') !== 0) spell(label)
         }
       }
       return out
@@ -687,12 +697,33 @@ window.__ModuleLoader__.load({
         const width = railWidth(prefs, mark)
         const color = prefs.uniformColor ? prefs.color : mark.color
         rules.push(match + '::before{width:' + width + 'px;height:' + MARK_HEIGHT + 'px;border-radius:4px;'
-          + 'transform:translateY(-50%);background:' + color + ';opacity:1}')
+          + 'transform:translateY(-50%);background:' + color + ';opacity:1;'
+          // A faint halo of the same colour makes the longer tick read as a
+          // highlight at a glance instead of a slightly thicker grey line.
+          + 'box-shadow:0 0 6px 0 ' + color + '66}')
         // A starred turn that is also the current one keeps the host's "you are
         // here" cue: the fill is the star's, the ring marks the active turn.
         rules.push(match + '[aria-current="true"]::before{box-shadow:0 0 0 1px var(--dsw-alias-label-primary,currentColor)}')
       }
       return rules.join('\n')
+    }
+
+    /** The one head-level stylesheet that colours starred turns. */
+    let railStyleElement = null
+
+    /**
+     * Publish the rail rules into the document head. A head-level sheet applies
+     * wherever the rail is mounted, so the marker does not depend on which slot
+     * happens to be on screen when the rules are built.
+     */
+    function publishRailRules(css) {
+      if (typeof document === 'undefined') return
+      if (railStyleElement === null || !railStyleElement.isConnected) {
+        railStyleElement = document.createElement('style')
+        railStyleElement.dataset.plugin = 'important-turns:rail'
+        document.head.append(railStyleElement)
+      }
+      if (railStyleElement.textContent !== css) railStyleElement.textContent = css
     }
 
     /** Ask the host's rail to jump to one turn by clicking that turn's mark.
@@ -900,6 +931,9 @@ window.__ModuleLoader__.load({
       const revision = Array.isArray(nodeList) ? nodeList.length : 0
       const rules = railRules(props.sessionId, rows, props.chatT, prefs)
       useRailRebuild(rules, rows, revision)
+      // The rail's colours are a head-level sheet: it applies no matter where
+      // the rail is mounted, and the panel publishes the same sheet too.
+      React.useEffect(() => { publishRailRules(rules) }, [rules])
       const label = rows.length > 0 ? fill(t('header.openCount'), { count: rows.length }) : t('header.open')
       const failureSource = React.useSyncExternalStore(subscribeFailure, failureSnapshot, failureSnapshot)
       const [failure, setFailure] = React.useState('')
@@ -910,7 +944,6 @@ window.__ModuleLoader__.load({
         return () => { clearTimeout(timer) }
       }, [failureSource])
       return h(React.Fragment, null,
-        rules ? h('style', { 'data-plugin': 'dsh-important-turns' }, rules) : null,
         h('span', { className: 'ts-sr', role: 'status', 'aria-live': 'polite' }, failure),
         h('button', {
           type: 'button',
@@ -977,6 +1010,30 @@ window.__ModuleLoader__.load({
       /** What a card calls this turn: the loaded reply if there is one, else the
        * opener captured when the turn was starred. */
       const titleFor = (mark) => (titlesByTurn.get(mark.turn) || mark.title || '')
+
+      // The panel keeps the rail sheet alive even when the header entry is not
+      // mounted, and reports how many stars currently land on a painted tick.
+      const nodeCount = Array.isArray(nodeList) ? nodeList.length : 0
+      const rules = React.useMemo(
+        () => railRules(sessionId, rows, props.chatT, prefs),
+        [sessionId, rows, prefs, props.chatT, nodeCount],
+      )
+      React.useEffect(() => { publishRailRules(rules) }, [rules])
+      const railStatus = React.useMemo(() => {
+        if (rows.length === 0) return null
+        const scope = railScope(sessionId)
+        const templates = railLabelTemplates(scope)
+        let hits = 0
+        for (const mark of rows) {
+          const targets = railTargets(scope, templates, mark.turn, props.chatT)
+          let found = false
+          for (const selector of targets) {
+            try { if (document.querySelector(selector) !== null) { found = true; break } } catch (error) { /* bad selector */ }
+          }
+          if (found) hits += 1
+        }
+        return { hits, total: rows.length }
+      }, [rows, sessionId, props.chatT])
 
       /** Colour the dot shows: the mark's own, or the device-wide one. */
       const dotColor = (mark) => (prefs.uniformColor ? prefs.color : mark.color)
@@ -1172,6 +1229,9 @@ window.__ModuleLoader__.load({
             h('p', null, t('panel.empty.how')),
           )
           : h('div', { className: 'ts-panel-body' }, ...sorted.map(card)),
+        railStatus
+          ? h('div', { className: 'ts-rail-status' }, fill(t('panel.railStatus'), { hit: railStatus.hits, total: railStatus.total, rules: rules === '' ? 0 : rules.split('\n').length }))
+          : null,
         // Kept mounted: a live region that appears together with its text is not
         // announced by most screen readers.
         h('div', {
@@ -1282,6 +1342,7 @@ window.__ModuleLoader__.load({
 .ts-note-line{padding:8px 14px 12px;font-size:12px;color:var(--dsw-alias-label-secondary);flex:none}
 .ts-note-line:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ts-note-line-error{color:var(--dsw-alias-state-error,#e5484d)}
+.ts-rail-status{padding:2px 14px 6px;font-size:11px;color:var(--dsw-alias-label-tertiary);flex:none;font-variant-numeric:tabular-nums}
 .ts-settings{max-width:600px;padding:8px 12px;color:var(--dsw-alias-label-primary);font-size:13px}
 .ts-switch{appearance:none;-webkit-appearance:none;position:relative;display:inline-block;flex:0 0 36px;width:36px;height:20px;box-sizing:border-box;margin:0;padding:0;border:1px solid var(--dsw-alias-border-l2,#c9ced8);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-2,#e9ecf2);cursor:pointer;transition:background-color 140ms ease}
 .ts-switch::before{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:5px;background:var(--dsw-alias-label-secondary,#61666b);transition:transform 140ms ease,background-color 140ms ease}
@@ -1398,7 +1459,10 @@ window.__ModuleLoader__.load({
             document.head.append(tag)
             return () => {
               tag.remove()
-              // A landing ring that was still fading goes with the plugin.
+              // The rail sheet and a landing ring still fading go with the plugin.
+              try {
+                if (railStyleElement !== null) { railStyleElement.remove(); railStyleElement = null }
+              } catch (error) { /* already gone */ }
               try { for (const row of document.querySelectorAll('.ts-landed')) row.classList.remove('ts-landed') } catch (error) { /* none */ }
             }
           }, 'important-turns: stylesheet')

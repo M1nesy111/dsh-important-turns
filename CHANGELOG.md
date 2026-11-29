@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 — 2026-11-29
+
+The rail marker no longer depends on where the rail is mounted or on the Session container.
+
+- The rail rules are published as one head-level stylesheet from both the Session header entry and the panel, so the colours survive a header entry that is not mounted in the current layout.
+- Every rule and every jump target is emitted twice — scoped to `[data-conversation-session]` and unscoped (`nav button[data-index][aria-label=…]`) — and the label spellings are learned from any rail on screen, so a rail mounted outside that container still matches.
+- The panel reports `On the rail n/m · k rules` under the list, so a marker that was never generated can be told apart from one that is merely outside the rail's virtual window.
+
 ## 0.2.2 — 2026-11-29
 
 A pass over the jump's feel and over per-row rendering.
