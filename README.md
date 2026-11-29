@@ -18,7 +18,7 @@ Verified on DeepSeek Harness **0.2.2-rc.5** (Desktop, Web).
 ```sh
 dsh plugin --profile desktop add github:M1nesy111/dsh-important-turns
 # or a release tarball
-dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-important-turns/releases/latest/download/dsh-important-turns-0.2.0.tgz
+dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-important-turns/releases/latest/download/dsh-important-turns-0.2.3.tgz
 ```
 
 In DSH Desktop the same two addresses work in **Settings → Plugins → Add plugin**. The package ships no dependencies and no build step: `client.js` is the finished browser bundle, so an install never runs a script and needs no restart beyond the one the plugin manager reports.

@@ -18,7 +18,7 @@
 ```sh
 dsh plugin --profile desktop add github:M1nesy111/dsh-important-turns
 # 或使用 Release 附件
-dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-important-turns/releases/latest/download/dsh-important-turns-0.2.0.tgz
+dsh plugin --profile desktop add https://github.com/M1nesy111/dsh-important-turns/releases/latest/download/dsh-important-turns-0.2.3.tgz
 ```
 
 在 DSH 桌面端，这两个地址也可以粘到 **设置 → 插件 → 添加插件**。包内没有依赖、没有构建步骤：`client.js` 就是成品浏览器 bundle，安装过程不会执行任何脚本，也不需要额外的重启（插件管理器提示的那次除外）。
