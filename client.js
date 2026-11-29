@@ -89,6 +89,7 @@ window.__ModuleLoader__.load({
       'panel.empty.how': 'Star a finished reply with the ☆ on its action row, or right-click a tick on the right-edge turn rail. A starred turn keeps a longer, coloured tick so you can find it again.',
       'panel.turn': 'Turn {turn}',
       'panel.jump': 'Jump',
+      'panel.paging': 'Paging…',
       'panel.note': 'Note',
       'panel.editNote': 'Edit note',
       'panel.notePlaceholder': 'Why this turn matters',
@@ -138,6 +139,7 @@ window.__ModuleLoader__.load({
       'panel.empty.how': '在一条已结束的助手回复下点操作行里的 ☆，或在右侧边缘的轮次导航条上右键某一轮。被标记的那一轮会留下更长、带颜色的横线，方便之后一眼找回。',
       'panel.turn': '第 {turn} 轮',
       'panel.jump': '跳转',
+      'panel.paging': '翻页中…',
       'panel.note': '备注',
       'panel.editNote': '改备注',
       'panel.notePlaceholder': '这一轮为什么重要',
@@ -326,16 +328,30 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /** Whether two stored rows say the same thing. */
+      function sameRow(a, b) {
+        return a.id === b.id && a.turn === b.turn && a.messageId === b.messageId
+          && a.title === b.title && a.note === b.note && a.color === b.color && a.at === b.at
+      }
+
       /** Persist one change, then publish it. A refused write leaves memory on the
-       * last good state, so nothing on screen claims a star that was not stored. */
+       * last good state, so nothing on screen claims a star that was not stored.
+       * Rows that did not change keep their previous object identity, so a reader
+       * watching one turn is not woken by a change to another. */
       function commit(sessionId, next) {
         const key = String(sessionId)
+        const previous = cache.get(key) || []
+        const byId = new Map(previous.map((row) => [row.id, row]))
+        const merged = next.map((row) => {
+          const old = byId.get(row.id)
+          return old !== undefined && sameRow(old, row) ? old : row
+        })
         try {
-          window.localStorage.setItem(keyOf(key), JSON.stringify(next))
+          window.localStorage.setItem(keyOf(key), JSON.stringify(merged))
         } catch (error) {
           return false
         }
-        cache.set(key, next)
+        cache.set(key, merged)
         notify(key)
         return true
       }
@@ -411,14 +427,53 @@ window.__ModuleLoader__.load({
     }
 
     /** Appearance preferences: one record for this device. */
-    function prefsRaw() {
-      try {
-        const raw = window.localStorage.getItem(PREFS_KEY)
-        if (raw) return raw
-        return window.localStorage.getItem(LEGACY_PREFS_KEY) || ''
-      } catch (error) {
-        return ''
+    // One cached read and one window-level listener set serve every subscriber:
+    // every reply row reads the preferences, and per-row listeners would put two
+    // window handlers on each of them.
+    let prefsCache = null
+    const prefsListeners = new Set()
+    let prefsWatching = false
+
+    /** Tell every reader that the stored preferences changed. */
+    function notifyPrefs() {
+      for (const listener of Array.from(prefsListeners)) {
+        try { listener() } catch (error) { /* keep the other readers */ }
       }
+    }
+
+    /** This window changed them. */
+    function onPrefsEvent() {
+      prefsCache = null
+      notifyPrefs()
+    }
+
+    /** The app's other windows changed them. */
+    function onPrefsStorage(event) {
+      if (event.key !== null && event.key !== PREFS_KEY && event.key !== LEGACY_PREFS_KEY) return
+      prefsCache = null
+      notifyPrefs()
+    }
+
+    /** Attach the two window listeners once, while anyone reads the record. */
+    function watchPrefs(wanted) {
+      if (wanted === prefsWatching) return
+      prefsWatching = wanted
+      const method = wanted ? 'addEventListener' : 'removeEventListener'
+      window[method](PREFS_EVENT, onPrefsEvent)
+      window[method]('storage', onPrefsStorage)
+    }
+
+    /** The stored preference JSON, read once per change. */
+    function prefsRaw() {
+      if (prefsCache !== null) return prefsCache
+      let raw = ''
+      try {
+        raw = window.localStorage.getItem(PREFS_KEY) || window.localStorage.getItem(LEGACY_PREFS_KEY) || ''
+      } catch (error) {
+        raw = ''
+      }
+      prefsCache = raw
+      return raw
     }
 
     /** One preference record with every field of a known type, clamped. */
@@ -439,25 +494,24 @@ window.__ModuleLoader__.load({
 
     /** Merge one change into the stored preferences; @returns whether it was stored. */
     function writePrefs(change) {
+      const next = JSON.stringify(normalizePrefs({ ...decodePrefs(prefsRaw()), ...change }))
       try {
-        window.localStorage.setItem(PREFS_KEY, JSON.stringify(normalizePrefs({ ...decodePrefs(prefsRaw()), ...change })))
+        window.localStorage.setItem(PREFS_KEY, next)
       } catch (error) {
         return false
       }
+      prefsCache = next
       try { window.dispatchEvent(new Event(PREFS_EVENT)) } catch (error) { /* no window? nothing to tell */ }
       return true
     }
 
     /** Subscribe to preference changes here and, through `storage`, elsewhere. */
     function subscribePrefs(fn) {
-      const crossWindow = (event) => {
-        if (event.key === null || event.key === PREFS_KEY || event.key === LEGACY_PREFS_KEY) fn()
-      }
-      window.addEventListener(PREFS_EVENT, fn)
-      window.addEventListener('storage', crossWindow)
+      prefsListeners.add(fn)
+      watchPrefs(true)
       return () => {
-        window.removeEventListener(PREFS_EVENT, fn)
-        window.removeEventListener('storage', crossWindow)
+        prefsListeners.delete(fn)
+        if (prefsListeners.size === 0) watchPrefs(false)
       }
     }
 
@@ -668,26 +722,50 @@ window.__ModuleLoader__.load({
       return ''
     }
 
+    /** Ring the row a jump landed on, so the landing point is visible. */
+    function flashRow(row) {
+      if (row === null || row === undefined || !row.classList) return
+      const landed = 'ts-landed'
+      try {
+        row.classList.remove(landed)
+        // Restart the animation when the same row is jumped to twice.
+        void row.offsetWidth
+        row.classList.add(landed)
+        setTimeout(() => { try { row.classList.remove(landed) } catch (error) { /* row gone */ } }, 1800)
+      } catch (error) { /* a row without a class list */ }
+    }
+
     /** Scroll the transcript to one row the chat marks with an anchor key.
      *  Scoped to the Session's own container first, so another mounted
      *  conversation cannot supply the row, with an unscoped retry for an embedder
-     *  that renders the chat outside that container. */
+     *  that renders the chat outside that container.
+     *  @returns the row it scrolled to, or null. */
     function scrollToAnchor(sessionId, key) {
-      if (typeof key !== 'string' || key === '') return false
+      if (typeof key !== 'string' || key === '') return null
       const attr = '[data-chat-anchor-key="' + key.replace(/["\\]/g, '\\$&') + '"]'
       const scopes = ['[data-conversation-session=' + cssAttr(sessionId) + '] ', '']
       for (const prefix of scopes) {
         let row = null
         try { row = document.querySelector(prefix + attr) } catch (error) { row = null }
         if (row === null || typeof row.scrollIntoView !== 'function') continue
-        try { row.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); return true } catch (error) { /* try the next scope */ }
+        try {
+          // A row far outside the viewport is jumped to instantly: a smooth
+          // animation across several screens reads as a slow scroll, not a jump.
+          const rect = row.getBoundingClientRect()
+          const far = rect.bottom < 0 || rect.top > window.innerHeight * 1.5
+          row.scrollIntoView({ block: 'center', inline: 'nearest', behavior: far ? 'instant' : 'smooth' })
+          return row
+        } catch (error) { /* try the next scope */ }
       }
-      return false
+      return null
     }
 
     /** Jump to one turn whose rows are already loaded; @returns whether it did. */
     function scrollToTurn(sessionId, list, turn) {
-      return scrollToAnchor(sessionId, anchorKeyOfTurn(list, turn))
+      const row = scrollToAnchor(sessionId, anchorKeyOfTurn(list, turn))
+      if (row === null) return false
+      flashRow(row)
+      return true
     }
 
     /**
@@ -765,13 +843,13 @@ window.__ModuleLoader__.load({
     /** The star under one finalized reply: it stars that whole turn. */
     function ActionStar(props) {
       const t = props.t
-      const rows = useMarks(props.sessionId)
       const prefs = usePrefs()
       const useChat = props.useChat || NO_CHAT_HOOK
       const nodeList = useChat(selectNodes)
       const node = nodeForMessage(nodeList, props.messageId)
       const turn = turnOfNode(node)
-      const mark = turn === null ? undefined : rows.find((row) => row.turn === turn)
+      // One turn's star, not the whole list: a star elsewhere leaves this row alone.
+      const mark = useTurnMark(props.sessionId, turn)
       const canStar = turn !== null
       const label = canStar ? (mark ? t('action.unmark') : t('action.mark')) : t('action.unavailable')
       const color = mark ? (prefs.uniformColor ? prefs.color : mark.color) : undefined
@@ -868,24 +946,33 @@ window.__ModuleLoader__.load({
       const nodeListRef = React.useRef(nodeList)
       React.useEffect(() => { nodeListRef.current = nodeList }, [nodeList])
       const walkTimer = React.useRef(0)
-      React.useEffect(() => () => { if (walkTimer.current) clearTimeout(walkTimer.current) }, [])
+      const [walkingTurn, setWalkingTurn] = React.useState(null)
+      // A walk belongs to one conversation: switching Sessions abandons it.
+      React.useEffect(() => () => {
+        if (walkTimer.current) { clearTimeout(walkTimer.current); walkTimer.current = 0 }
+        setWalkingTurn(null)
+      }, [sessionId])
 
       const sorted = React.useMemo(
         () => rows.slice().sort((a, b) => a.turn - b.turn),
         [rows],
       )
 
-      /** A reply opener per turn, for stars made on the rail or before a load. */
+      /** A reply opener per turn, only for stars that did not capture one. */
       const titlesByTurn = React.useMemo(() => {
         const out = new Map()
+        const wanted = new Set(rows.filter((row) => !row.title).map((row) => row.turn))
+        // Every star normally carries its own opener, so the usual cost of a
+        // streaming conversation re-render is this empty set and no scan.
+        if (wanted.size === 0) return out
         for (const node of finalizedNodes(nodeList)) {
           const turn = turnOfNode(node)
-          if (turn === null || out.has(turn)) continue
+          if (turn === null || !wanted.has(turn) || out.has(turn)) continue
           const text = titleOf(replyText(node))
           if (text !== '') out.set(turn, text)
         }
         return out
-      }, [nodeList])
+      }, [nodeList, rows])
 
       /** What a card calls this turn: the loaded reply if there is one, else the
        * opener captured when the turn was starred. */
@@ -915,6 +1002,7 @@ window.__ModuleLoader__.load({
       const walkToTurn = (turn) => {
         // A second click retargets the walk instead of stacking another one.
         if (walkTimer.current) { clearTimeout(walkTimer.current); walkTimer.current = 0 }
+        setWalkingTurn(turn)
         showNote(t('note.jumping'), false)
         const deadline = Date.now() + JUMP_BUDGET_MS
         let pages = 0
@@ -922,6 +1010,7 @@ window.__ModuleLoader__.load({
         let stalls = 0
         const stop = (found) => {
           if (walkTimer.current) { clearTimeout(walkTimer.current); walkTimer.current = 0 }
+          setWalkingTurn(null)
           // The scroll is the confirmation; a failed walk explains itself.
           if (!found) showNote(t('note.jumpMissing'), true)
           else showNote('', false)
@@ -1044,7 +1133,12 @@ window.__ModuleLoader__.load({
             )
             : mark.note ? h('div', { className: 'ts-note' }, mark.note) : null,
           h('div', { className: 'ts-actions' },
-            h('button', { type: 'button', className: 'ts-btn', onClick: () => { jump(mark) } }, t('panel.jump')),
+            h('button', {
+              type: 'button',
+              className: 'ts-btn',
+              disabled: walkingTurn === mark.turn,
+              onClick: () => { jump(mark) },
+            }, walkingTurn === mark.turn ? t('panel.paging') : t('panel.jump')),
             h('button', {
               type: 'button', className: 'ts-btn',
               onClick: () => {
@@ -1180,6 +1274,8 @@ window.__ModuleLoader__.load({
 .ts-btn:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2,#8881)}
 .ts-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,#1875e2);outline-offset:2px}
 .ts-btn-strong{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-secondary,#888)}
+.ts-btn:disabled{opacity:.55;cursor:default}
+.ts-btn:disabled:hover{color:var(--dsw-alias-label-secondary);background:transparent}
 .ts-btn-danger:hover{color:var(--dsw-alias-state-error,#e5484d);border-color:var(--dsw-alias-state-error,#e5484d)}
 .ts-empty{padding:18px 16px;font-size:12px;line-height:1.8;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:8px}
 .ts-empty-lead{margin:0;font-size:13px;color:var(--dsw-alias-label-primary)}
@@ -1193,7 +1289,10 @@ window.__ModuleLoader__.load({
 .ts-switch:checked::before{transform:translateX(16px);background:var(--dsw-alias-bg-base,#f7f8fa)}
 .ts-switch:focus-visible{outline:2px solid var(--dsw-focus-ring-color,#1875e2);outline-offset:3px}
 .ts-preview{margin-top:18px;padding:14px;border:1px solid var(--dsw-alias-border-l2,#8884);border-radius:var(--dsw-radius-lg,10px);display:grid;gap:12px}
-@media (prefers-reduced-motion:reduce){.ts-switch,.ts-switch::before{transition:none}}
+/* The row a jump landed on rings once, so the landing point is visible. */
+.ts-landed{animation:ts-landed 1.8s ease-out 1}
+@keyframes ts-landed{0%{box-shadow:0 0 0 2px var(--dsw-focus-ring-color,#1875e2),0 0 14px 2px rgba(24,117,226,.30)}60%{box-shadow:0 0 0 2px rgba(24,117,226,.35),0 0 6px 0 rgba(24,117,226,.12)}100%{box-shadow:0 0 0 0 rgba(24,117,226,0)}}
+@media (prefers-reduced-motion:reduce){.ts-switch,.ts-switch::before{transition:none}.ts-landed{animation:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,#1875e2)}}
 @media (forced-colors:active){.ts-switch{forced-color-adjust:none;background:GrayText}.ts-switch:checked{background:Highlight}.ts-switch::before{background:Canvas}.ts-switch:checked::before{background:HighlightText}}
 `
 
@@ -1227,6 +1326,20 @@ window.__ModuleLoader__.load({
     function useMarks(sessionId) {
       const subscribe = React.useCallback((listener) => store.subscribe(sessionId, listener), [sessionId])
       const snapshot = React.useCallback(() => store.entries(sessionId), [sessionId])
+      return React.useSyncExternalStore(subscribe, snapshot, snapshot)
+    }
+
+    /**
+     * The star of one turn, or undefined. The snapshot returns the stored row
+     * itself, whose identity is stable while other turns change, so starring one
+     * reply does not re-render every other reply row.
+     */
+    function useTurnMark(sessionId, turn) {
+      const subscribe = React.useCallback((listener) => store.subscribe(sessionId, listener), [sessionId])
+      const snapshot = React.useCallback(() => {
+        if (turn === null) return undefined
+        return store.entries(sessionId).find((row) => row.turn === turn)
+      }, [sessionId, turn])
       return React.useSyncExternalStore(subscribe, snapshot, snapshot)
     }
 
@@ -1283,7 +1396,11 @@ window.__ModuleLoader__.load({
             tag.dataset.plugin = 'dsh-important-turns'
             tag.textContent = CSS
             document.head.append(tag)
-            return () => tag.remove()
+            return () => {
+              tag.remove()
+              // A landing ring that was still fading goes with the plugin.
+              try { for (const row of document.querySelectorAll('.ts-landed')) row.classList.remove('ts-landed') } catch (error) { /* none */ }
+            }
           }, 'important-turns: stylesheet')
         }
 

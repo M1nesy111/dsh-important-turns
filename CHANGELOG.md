@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2 — 2026-11-29
+
+A pass over the jump's feel and over per-row rendering.
+
+- A jump rings the row it landed on for a moment, so the landing point is visible; a target far outside the viewport is jumped to instantly instead of being smooth-scrolled across several screens.
+- While history is being paged, that card's **Jump** reads "Paging…" and is disabled; switching conversations abandons the walk.
+- Every reply row now subscribes to its own turn's star only, and the store keeps unchanged rows' object identity, so starring one reply no longer re-renders every other star button.
+- Preferences are read through one cached record and one pair of window listeners instead of two listeners per reply row.
+- The opener lookup for stars without a captured title only scans the node list when such a star exists.
+
 ## 0.2.1 — 2026-11-29
 
 Jump now reaches starred turns the transcript has not loaded.
