@@ -38,6 +38,11 @@ window.__ModuleLoader__.load({
     const PREFS_EVENT = 'important-turns:prefs'
     /** Most stars one Session keeps; the oldest is dropped past it. */
     const LIMIT = 200
+    /** Bounds on paging history back to a turn the transcript has not loaded. */
+    const JUMP_BUDGET_MS = 20000
+    const JUMP_PAGE_LIMIT = 60
+    const JUMP_STALL_LIMIT = 20
+    const JUMP_PAGE_DELAY_MS = 280
 
     /** Marker colours offered in order; a star takes the first unused one.
      *  Mid-dark shades so a 4 px tick keeps at least 3:1 against the light page;
@@ -99,7 +104,8 @@ window.__ModuleLoader__.load({
       'note.copyFailed': 'The browser refused the clipboard.',
       'note.colorChanged': 'Marker colour updated.',
       'note.storageFailed': 'Could not save: browser storage refused the write.',
-      'note.jumpMissing': 'That turn is not on the rail right now, so it cannot be jumped to.',
+      'note.jumping': 'Paging back to that turn…',
+      'note.jumpMissing': 'That turn is not loaded in this conversation, and paging back did not reach it.',
       'rail.heading': 'Important turns',
       'rail.intro': 'How a starred turn looks on the right-edge turn rail. These preferences apply to every conversation on this device.',
       'rail.uniformColor': 'Use one colour',
@@ -147,7 +153,8 @@ window.__ModuleLoader__.load({
       'note.copyFailed': '浏览器拒绝了剪贴板操作。',
       'note.colorChanged': '标记颜色已更新。',
       'note.storageFailed': '保存失败：浏览器存储拒绝了这次写入。',
-      'note.jumpMissing': '这一轮暂时不在右侧导航条上，无法跳转。',
+      'note.jumping': '正在向上翻到那一轮…',
+      'note.jumpMissing': '这一轮没有加载在当前对话里，向上翻页也没有找到。',
       'rail.heading': '重要轮次',
       'rail.intro': '被标记的轮次在右侧轮次导航条上长什么样。这些设置对本机所有对话生效。',
       'rail.uniformColor': '统一颜色',
@@ -634,7 +641,10 @@ window.__ModuleLoader__.load({
       return rules.join('\n')
     }
 
-    /** Ask the host's rail to jump to one turn by clicking that turn's mark. */
+    /** Ask the host's rail to jump to one turn by clicking that turn's mark.
+     *  The rail is a virtual list: only the marks in view are in the DOM, and a
+     *  conversation with one turn has no rail at all, so this is one route among
+     *  three and never the only one. */
     function railJump(sessionId, turn, chatT) {
       const scope = railScope(sessionId)
       const targets = railTargets(scope, railLabelTemplates(scope), turn, chatT)
@@ -648,15 +658,53 @@ window.__ModuleLoader__.load({
       return false
     }
 
-    /** Scroll to one finalized message when the rail is not there to click. */
-    function revealMessage(nodeList, messageId) {
-      const node = nodeForMessage(nodeList, messageId)
-      if (node === null || typeof node.key !== 'string' || node.key === '') return false
-      let row = null
-      try { row = document.querySelector('[data-chat-anchor-key="' + node.key.replace(/["\\]/g, '\\$&') + '"]') } catch (error) { row = null }
-      if (row === null || typeof row.scrollIntoView !== 'function') return false
-      try { row.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }) } catch (error) { return false }
-      return true
+    /** The chat's anchor key for one turn's first loaded row, or ''. */
+    function anchorKeyOfTurn(list, turn) {
+      if (!Array.isArray(list)) return ''
+      for (const node of list) {
+        if (!node || !node.data || node.data.turn !== turn) continue
+        return typeof node.key === 'string' ? node.key : ''
+      }
+      return ''
+    }
+
+    /** Scroll the transcript to one row the chat marks with an anchor key.
+     *  Scoped to the Session's own container first, so another mounted
+     *  conversation cannot supply the row, with an unscoped retry for an embedder
+     *  that renders the chat outside that container. */
+    function scrollToAnchor(sessionId, key) {
+      if (typeof key !== 'string' || key === '') return false
+      const attr = '[data-chat-anchor-key="' + key.replace(/["\\]/g, '\\$&') + '"]'
+      const scopes = ['[data-conversation-session=' + cssAttr(sessionId) + '] ', '']
+      for (const prefix of scopes) {
+        let row = null
+        try { row = document.querySelector(prefix + attr) } catch (error) { row = null }
+        if (row === null || typeof row.scrollIntoView !== 'function') continue
+        try { row.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); return true } catch (error) { /* try the next scope */ }
+      }
+      return false
+    }
+
+    /** Jump to one turn whose rows are already loaded; @returns whether it did. */
+    function scrollToTurn(sessionId, list, turn) {
+      return scrollToAnchor(sessionId, anchorKeyOfTurn(list, turn))
+    }
+
+    /**
+     * The chat's own "load older" control of this Session, while it is still
+     * clickable. Paging through it is what reaches a turn the transcript has not
+     * loaded yet.
+     */
+    function olderButton(sessionId) {
+      const selector = ' [data-chat-history] button:not([disabled])'
+      const scopes = ['[data-conversation-session=' + cssAttr(sessionId) + ']', '']
+      for (const scope of scopes) {
+        try {
+          const button = document.querySelector(scope + selector)
+          if (button !== null) return button
+        } catch (error) { /* try the next scope */ }
+      }
+      return null
     }
 
     /**
@@ -815,6 +863,13 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => () => { if (clearTimer.current) clearTimeout(clearTimer.current) }, [])
 
+      // The jump walk pages history outside React, so it reads the latest node
+      // list through a ref instead of the one captured by this render.
+      const nodeListRef = React.useRef(nodeList)
+      React.useEffect(() => { nodeListRef.current = nodeList }, [nodeList])
+      const walkTimer = React.useRef(0)
+      React.useEffect(() => () => { if (walkTimer.current) clearTimeout(walkTimer.current) }, [])
+
       const sorted = React.useMemo(
         () => rows.slice().sort((a, b) => a.turn - b.turn),
         [rows],
@@ -839,11 +894,53 @@ window.__ModuleLoader__.load({
       /** Colour the dot shows: the mark's own, or the device-wide one. */
       const dotColor = (mark) => (prefs.uniformColor ? prefs.color : mark.color)
 
-      /** Jump back to one turn: the rail first, the message row second. */
+      /**
+       * Jump back to one turn. Three routes, cheapest first: the turn's own row
+       * in the loaded transcript, the host's rail mark when it happens to be
+       * painted (the rail is virtualised and also absent under two turns), and
+       * finally paging the chat's history until the turn is loaded.
+       */
       const jump = (mark) => {
+        if (scrollToTurn(sessionId, nodeListRef.current, mark.turn)) return
         if (railJump(sessionId, mark.turn, props.chatT)) return
-        if (mark.messageId && revealMessage(nodeList, mark.messageId)) return
-        showNote(t('note.jumpMissing'), true)
+        walkToTurn(mark.turn)
+      }
+
+      /**
+       * Page older history through the chat's own control until the turn shows
+       * up, then scroll to it. Bounded by time, page count and a stall counter,
+       * so a turn that is not in this conversation ends with a message rather
+       * than an endless loop.
+       */
+      const walkToTurn = (turn) => {
+        // A second click retargets the walk instead of stacking another one.
+        if (walkTimer.current) { clearTimeout(walkTimer.current); walkTimer.current = 0 }
+        showNote(t('note.jumping'), false)
+        const deadline = Date.now() + JUMP_BUDGET_MS
+        let pages = 0
+        let seen = -1
+        let stalls = 0
+        const stop = (found) => {
+          if (walkTimer.current) { clearTimeout(walkTimer.current); walkTimer.current = 0 }
+          // The scroll is the confirmation; a failed walk explains itself.
+          if (!found) showNote(t('note.jumpMissing'), true)
+          else showNote('', false)
+        }
+        const step = () => {
+          if (scrollToTurn(sessionId, nodeListRef.current, turn)) { stop(true); return }
+          const count = Array.isArray(nodeListRef.current) ? nodeListRef.current.length : 0
+          if (count === seen) stalls += 1
+          else { stalls = 0; seen = count }
+          const button = olderButton(sessionId)
+          if (button === null || Date.now() > deadline || pages >= JUMP_PAGE_LIMIT || stalls >= JUMP_STALL_LIMIT) {
+            stop(false)
+            return
+          }
+          button.click()
+          pages += 1
+          walkTimer.current = setTimeout(step, JUMP_PAGE_DELAY_MS)
+        }
+        step()
       }
 
       /** Cycle one star through the palette. */

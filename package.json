@@ -1,6 +1,6 @@
 {
   "name": "dsh-important-turns",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Star the turns that matter: a star under every finished reply, right-click on the turn rail, colour and note per turn, a review panel with jump, and a longer coloured rail tick.",
   "type": "module",
   "license": "MIT",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2026-11-29
+
+Jump now reaches starred turns the transcript has not loaded.
+
+- Jump takes three routes, cheapest first: scroll to the turn's own row in the loaded transcript, click the host's rail mark when it happens to be painted, and only then page the chat's own "load older" control. The rail is a virtual list, so a mark outside the visible window — or a conversation with a single turn, where the rail is not rendered at all — used to make Jump answer "not on the rail".
+- The paging walk is bounded (20 seconds, 60 pages, a stall counter) and reports progress with "Paging back to that turn…"; it says the turn could not be reached only when the walk runs out.
+- Every DOM lookup is scoped to the Session's own container, so a second mounted conversation cannot supply the row or the history button.
+
 ## 0.2.0 — 2026-11-27
 
 Renamed from `dsh-turn-stars` to `dsh-important-turns`, so the package name says what the plugin is for: marking the important turns of a DSH conversation.
